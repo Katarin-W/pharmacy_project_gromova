@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Моя Аптечка</title>
+    <style>
+        body { font-family: Arial; margin: 20px; background-color: #f4f4f9; }
+        .container { max-width: 800px; margin: auto; background: white; padding: 20px; border-radius: 10px; box-shadow: 0 0 10px rgba(0,0,0,0.1); }
+        form { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+        input { padding: 8px; border: 1px solid #ccc; border-radius: 4px; }
+        button { padding: 8px 15px; color: white; border: none; border-radius: 4px; cursor: pointer; }
+        .btn-add { background: #28a745; }
+        .btn-add:hover { background: #218838; }
+        .btn-edit { background: #ffc107; color: black; margin-right: 5px; }
+        .btn-edit:hover { background: #e0a800; }
+        .btn-delete { background: #dc3545; }
+        .btn-delete:hover { background: #c82333; }
+        ul { list-style: none; padding: 0; }
+        li { border: 1px solid #ddd; padding: 15px; margin-bottom: 10px; border-radius: 5px; background: #fafafa; }
+        .expired { color: red; font-weight: bold; }
+        .soon { color: orange; font-weight: bold; }
+        .actions { float: right; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>💊 Моя аптечка</h1>
+    
+    <!-- Форма добавления/редактирования -->
+    <form id="medicineForm">
+        <input type="hidden" id="medId"> <!-- Скрытое поле для ID при редактировании -->
+        <input type="text" id="name" placeholder="Название" required>
+        <input type="text" id="description" placeholder="Описание (от чего)" required style="width: 200px;">
+        <input type="date" id="expiry_date" required>
+        <button type="submit" class="btn-add" id="submitBtn">Добавить</button>
+    </form>
+
+    <h2>Список лекарств (сначала истекающие)</h2>
+    <ul id="list"></ul>
+</div>
+
+<script>
+    const API_URL = 'http://127.0.0.1:8056/medicines/';
+
+    async function loadMedicines() {
+        const res = await fetch(API_URL);
+        const data = await res.json();
+        const list = document.getElementById('list');
+        list.innerHTML = '';
+        
+        data.forEach(med => {
+            const li = document.createElement('li');
+            const expiry = new Date(med.expiry_date);
+            const now = new Date();
+            const diffDays = Math.ceil((expiry - now) / (1000 * 60 * 60 * 24));
+            
+            let status = '';
+            if (diffDays < 0) status = '<span class="expired">ПРОСРОЧЕНО!</span>';
+            else if (diffDays < 30) status = '<span class="soon">Истекает скоро!</span>';
+
+            // Кнопки редактирования и удаления
+            li.innerHTML = `
+                <div class="actions">
+                    <button class="btn-edit" onclick="editMed(${med.id}, '${med.name}', '${med.description}', '${med.expiry_date}')">Редактировать</button>
+                    <button class="btn-delete" onclick="deleteMed(${med.id})">Удалить</button>
+                </div>
+                <strong>${med.name}</strong> <br>
+                <small>${med.description}</small> <br>
+                Срок: <b>${med.expiry_date}</b> ${status}
+            `;
+            list.appendChild(li);
+        });
+    }
+
+    // Функция для заполнения формы при редактировании
+    function editMed(id, name, description, expiry_date) {
+        document.getElementById('medId').value = id;
+        document.getElementById('name').value = name;
+        document.getElementById('description').value = description;
+        document.getElementById('expiry_date').value = expiry_date;
+        
+        // Меняем текст кнопки
+        document.getElementById('submitBtn').textContent = 'Сохранить изменения';
+        document.getElementById('submitBtn').style.background = '#007bff'; // Синий цвет
+    }
+
+    // Обработка отправки формы (Добавление или Редактирование)
+    document.getElementById('medicineForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        
+        const id = document.getElementById('medId').value;
+        const body = {
+            name: document.getElementById('name').value,
+            description: document.getElementById('description').value,
+            expiry_date: document.getElementById('expiry_date').value
+        };
+
+        // Если есть ID - значит мы редактируем (PUT), иначе добавляем (POST)
+        const url = id ? API_URL + id : API_URL;
+        const method = id ? 'PUT' : 'POST';
+
+        await fetch(url, {
+            method: method,
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(body)
+        });
+        
+        // Сбрасываем форму обратно в режим добавления
+        e.target.reset();
+        document.getElementById('medId').value = '';
+        document.getElementById('submitBtn').textContent = 'Добавить';
+        document.getElementById('submitBtn').style.background = '#28a745'; // Зеленый цвет
+        
+        loadMedicines();
+    });
+
+    async function deleteMed(id) {
+        if(confirm('Вы уверены, что хотите удалить это лекарство?')) {
+            await fetch(API_URL + id, { method: 'DELETE' });
+            loadMedicines();
+        }
+    }
+
+    loadMedicines();
+</script>
+</body>
+</html>

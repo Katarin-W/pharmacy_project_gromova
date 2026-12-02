@@ -1,0 +1,60 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: pharmacy_db_gromova
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: pharmacy_db_gromova
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - pharmacy_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user -d pharmacy_db_gromova"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  adminer:
+    image: adminer
+    container_name: pharmacy_adminer_gromova
+    restart: always
+    ports:
+      - "8057:8080"
+    depends_on:
+      - db
+    networks:
+      - pharmacy_net
+
+  backend:
+    build: .
+    container_name: pharmacy_backend_gromova
+    ports:
+      - "8056:8056"
+    environment:
+      - DATABASE_URL=postgresql://user:password@db:5432/pharmacy_db_gromova
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - pharmacy_net
+
+  frontend:
+    image: nginx:alpine
+    container_name: pharmacy_frontend_gromova
+    ports:
+      - "8055:80"
+    volumes:
+      - ./frontend:/usr/share/nginx/html
+    networks:
+      - pharmacy_net
+
+volumes:
+  pgdata:
+
+networks:
+  pharmacy_net:
+    driver: bridge
